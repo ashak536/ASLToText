@@ -39,6 +39,16 @@ let candidate = { letter: null, since: 0 };
 let lockedLetter = null;
 let collectedSamples = []; // { label, features[] }
 let currentProgress = 0;
+let previousFeatures = null;
+let studyTrials = [];
+
+const wordDictionary = [
+  "a", "and", "are", "back", "because", "book", "can", "come", "day", "deaf",
+  "do", "does", "done", "hello", "help", "how", "i", "is", "learn", "like",
+  "me", "my", "name", "nice", "no", "please", "see", "sign", "sorry", "thank",
+  "thanks", "that", "the", "there", "this", "to", "today", "want", "we", "what",
+  "when", "where", "who", "world", "yes", "you", "your"
+];
 
 /* ── Model loading ───────────────────────────────────────── */
 async function loadModel() {
@@ -130,6 +140,7 @@ function stopCamera() {
   history = [];
   candidate = { letter: null, since: 0 };
   lockedLetter = null;
+  previousFeatures = null;
 }
 
 /* ── Feature extraction ──────────────────────────────────── */
@@ -148,7 +159,19 @@ function toFeatures(landmarks) {
     Math.max(
       ...relative.map(([x, y, z]) => Math.hypot(x, y, z)),
     ) || 1;
-  return relative.flat().map((value) => +(value / scale).toFixed(5));
+  const features = relative.flat().map((value) => +(value / scale).toFixed(5));
+
+  if (!previousFeatures) {
+    previousFeatures = features;
+    return features;
+  }
+
+  const alpha = 0.65;
+  const smoothed = features.map((value, index) =>
+    +(alpha * previousFeatures[index] + (1 - alpha) * value).toFixed(5),
+  );
+  previousFeatures = smoothed;
+  return smoothed;
 }
 
 /* ── Prediction (logistic regression) ────────────────────── */
@@ -225,6 +248,135 @@ function clearData() {
   updateSampleCounts();
 }
 
+function updateWordSuggestions() {
+  const text = output.value;
+  const match = text.match(/[A-Za-z]+$/);
+  const prefix = (match?.[0] ?? "").toLowerCase();
+  const container = $("suggestions");
+  container.replaceChildren();
+
+  if (!prefix) {
+    container.textContent = "Suggestions appear as you spell.";
+    return;
+  }
+
+  const suggestions = wordDictionary
+    .filter((word) => word.startsWith(prefix) && word !== prefix)
+    .slice(0, 6);
+
+  if (suggestions.length === 0) {
+    container.textContent = "No word suggestions.";
+    return;
+  }
+
+  for (const word of suggestions) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "suggestion";
+    button.textContent = word;
+    button.addEventListener("click", () => applySuggestion(word));
+    container.appendChild(button);
+  }
+}
+
+function applySuggestion(word) {
+  const text = output.value;
+  const replaced = text.replace(/[A-Za-z]+$/, word);
+  output.value = replaced;
+  updateWordSuggestions();
+  output.scrollTop = output.scrollHeight;
+}
+
+function speakOutput() {
+  const text = output.value.trim();
+  if (!text) {
+    $("studyStatus").textContent = "Enter or sign text before using speech.";
+    return;
+  }
+  if (!("speechSynthesis" in window)) {
+    alert("Text-to-speech is not supported by this browser.");
+    return;
+  }
+
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "en-US";
+  utterance.rate = 0.95;
+  window.speechSynthesis.speak(utterance);
+}
+
+function calculateMetrics() {
+  const participantId = $("participantId").value.trim();
+  const targetPhrase = $("targetPhrase").value.trim();
+  const minutes = Number($("trialMinutes").value);
+  const charactersEntered = Number($("charactersEntered").value);
+  const characterErrors = Number($("characterErrors").value);
+  const susScore = $("susScore").value === "" ? null : Number($("susScore").value);
+  const nasaScore = $("nasaScore").value === "" ? null : Number($("nasaScore").value);
+
+  if (!participantId) {
+    $("studyStatus").textContent = "Participant ID is required.";
+    $("participantId").focus();
+    return;
+  }
+  if (!minutes || minutes <= 0) {
+    $("studyStatus").textContent = "Trial minutes must be greater than zero.";
+    return;
+  }
+
+  const wpm = minutes > 0 ? (charactersEntered / 5) / minutes : 0;
+  const targetLength = targetPhrase.length;
+  const cer = targetLength > 0
+    ? (characterErrors / targetLength) * 100
+    : (charactersEntered > 0 ? (characterErrors / charactersEntered) * 100 : 0);
+
+  const trial = {
+    participantId,
+    targetPhrase,
+    trialMinutes: minutes,
+    charactersEntered,
+    characterErrors,
+    wpm: Number(wpm.toFixed(2)),
+    cerPercent: Number(cer.toFixed(2)),
+    susScore,
+    nasaScore,
+  };
+  studyTrials.push(trial);
+  localStorage.setItem("aslToTextStudyTrials", JSON.stringify(studyTrials));
+
+  $("studyStatus").textContent =
+    `Saved trial ${studyTrials.length}: WPM ${trial.wpm}, CER ${trial.cerPercent}%, ` +
+    `SUS ${susScore ?? "not entered"}, NASA-TLX ${nasaScore ?? "not entered"}.`;
+}
+
+function exportStudyCSV() {
+  if (studyTrials.length === 0) {
+    $("studyStatus").textContent = "Save at least one trial before exporting.";
+    return;
+  }
+
+  const columns = [
+    "participantId", "targetPhrase", "trialMinutes", "charactersEntered",
+    "characterErrors", "wpm", "cerPercent", "susScore", "nasaScore",
+  ];
+  const escape = (value) => {
+    const text = value == null ? "" : String(value);
+    return `"${text.replaceAll('"', '""')}"`;
+  };
+  const rows = [
+    columns.join(","),
+    ...studyTrials.map((trial) => columns.map((column) => escape(trial[column])).join(",")),
+  ];
+  const blob = new Blob([rows.join("\n")], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "asl_to_text_user_study.csv";
+  anchor.click();
+  URL.revokeObjectURL(url);
+  $("studyStatus").textContent = `Exported ${studyTrials.length} saved trials.`;
+}
+
 /* ── Frame processing ────────────────────────────────────── */
 function handleFrame(letter, prediction) {
   const now = performance.now();
@@ -249,6 +401,7 @@ function handleFrame(letter, prediction) {
     if (progress >= 1 && !lockedLetter) {
       output.value += vote;
       lockedLetter = vote;
+      updateWordSuggestions();
     }
   }
 
@@ -269,6 +422,7 @@ function handleFrame(letter, prediction) {
     statusEl.textContent = "Low confidence";
     setTimeout(() => (letterDisplay.style.opacity = "1"), 50);
   } else {
+    previousFeatures = null;
     detectedLetterEl.style.display = "none";
     statusEl.textContent = stream ? "No hand detected" : "Camera stopped";
   }
@@ -322,15 +476,29 @@ cameraButton.addEventListener("click", () => {
 // Text controls
 $("btnClearText").addEventListener("click", () => {
   output.value = "";
+  updateWordSuggestions();
 });
 
 $("btnAddSpace").addEventListener("click", () => {
   output.value += " ";
+  updateWordSuggestions();
 });
 
 $("btnBackspace").addEventListener("click", () => {
   output.value = output.value.slice(0, -1);
+  updateWordSuggestions();
 });
+
+$("btnSpeak").addEventListener("click", speakOutput);
+
+$("dwellSetting").addEventListener("input", (event) => {
+  config.dwellMs = Number(event.target.value);
+  $("dwellValue").textContent = `${config.dwellMs} ms`;
+  candidate = { letter: null, since: 0 };
+});
+
+$("btnCalculateMetrics").addEventListener("click", calculateMetrics);
+$("btnExportStudy").addEventListener("click", exportStudyCSV);
 
 // Data collection controls
 $("btnRecord").addEventListener("click", () => {
@@ -365,4 +533,11 @@ $("btnExport").addEventListener("click", exportCSV);
 $("btnClearData").addEventListener("click", clearData);
 
 /* ── Init ────────────────────────────────────────────────── */
+try {
+  const savedTrials = JSON.parse(localStorage.getItem("aslToTextStudyTrials") ?? "[]");
+  if (Array.isArray(savedTrials)) studyTrials = savedTrials;
+} catch (error) {
+  console.warn("Could not restore saved study trials.", error);
+}
+updateWordSuggestions();
 loadModel();

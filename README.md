@@ -11,6 +11,11 @@ A real-time American Sign Language (ASL) fingerspelling-to-text converter that r
 - **Visual feedback**: detected letter overlay, confidence percentage, dwell progress bar
 - **Data collection mode**: record your own landmark samples and export as CSV for re-training
 - **Text controls**: clear, backspace, add space
+- **Predictive word suggestions**: choose a completed word prefix to finish the active word
+- **Text-to-speech**: read translated text aloud with the browser Web Speech API
+- **Configurable dwell time**: tune the character hold threshold from 400 to 1500 ms
+- **Landmark smoothing**: blend normalized frames to reduce camera and model jitter
+- **User-study metrics**: save WPM, CER, SUS, and NASA-TLX values and export them as CSV
 
 ## Run Locally
 
@@ -50,6 +55,14 @@ The training script exports `model.json` to the project root, which the browser 
 4. A **rolling vote window** smooths predictions across frames
 5. **Dwell-time locking** requires the user to hold a sign stable for 700ms before committing a character
 6. Committed characters appear in the text output buffer
+
+## Milestone 4 Tools
+
+- Use the dwell-time slider to tune character registration for the participant.
+- Select one of the displayed word suggestions to replace the active word prefix.
+- Use **Speak** to read the translated text through the Web Speech API.
+- Open **User Study Metrics** before each trial to enter participant, task, WPM/CER, SUS, and NASA-TLX values.
+- **Calculate & save trial** stores the trial locally. **Export study CSV** downloads all saved trials.
 
 ## How to Retrain with Real Data
 

@@ -130,6 +130,70 @@
         margin-bottom: 8px;
       }
 
+      .suggestions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        min-height: 42px;
+        align-items: center;
+        margin: 8px 0 16px;
+      }
+
+      .suggestion {
+        border: 1px solid #1683a5;
+        border-radius: 999px;
+        background: white;
+        color: #0b637f;
+      }
+
+      .study-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 10px;
+      }
+
+      .study-grid label,
+      .setting {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 0.9rem;
+      }
+
+      .study-grid input,
+      .setting input {
+        box-sizing: border-box;
+        width: 100%;
+      }
+
+      .study-actions,
+      .setting-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: end;
+        margin-top: 12px;
+      }
+
+      #studyStatus {
+        min-height: 1.5em;
+        color: #555;
+      }
+
+      .button-secondary {
+        background: #eef6f8;
+        border: 1px solid #93b9c4;
+      }
+
+      button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      #dwellSetting {
+        width: 180px;
+      }
+
       textarea {
         box-sizing: border-box;
         width: 100%;
@@ -209,7 +273,51 @@
         <button id="btnClearText" type="button">Clear text</button>
         <button id="btnAddSpace" type="button">Add space</button>
         <button id="btnBackspace" type="button">Backspace</button>
+        <button id="btnSpeak" type="button" class="button-secondary">Speak</button>
       </div>
+
+      <div id="suggestions" class="suggestions" aria-label="Word suggestions"></div>
+
+      <div class="setting-row">
+        <label class="setting" for="dwellSetting">
+          Dwell time: <strong id="dwellValue">700 ms</strong>
+          <input id="dwellSetting" type="range" min="400" max="1500" step="100" value="700">
+        </label>
+      </div>
+
+      <details>
+        <summary>User Study Metrics</summary>
+        <div class="data-panel">
+          <div class="study-grid">
+            <label>Participant ID
+              <input id="participantId" type="text" maxlength="32" placeholder="P01">
+            </label>
+            <label>Target phrase
+              <input id="targetPhrase" type="text" placeholder="HELLO WORLD">
+            </label>
+            <label>Trial minutes
+              <input id="trialMinutes" type="number" min="0.1" step="0.1" value="1">
+            </label>
+            <label>Characters entered
+              <input id="charactersEntered" type="number" min="0" value="0">
+            </label>
+            <label>Character errors
+              <input id="characterErrors" type="number" min="0" value="0">
+            </label>
+            <label>SUS score
+              <input id="susScore" type="number" min="0" max="100" value="">
+            </label>
+            <label>NASA-TLX score
+              <input id="nasaScore" type="number" min="0" max="100" value="">
+            </label>
+          </div>
+          <div class="study-actions">
+            <button id="btnCalculateMetrics" type="button">Calculate &amp; save trial</button>
+            <button id="btnExportStudy" type="button" class="button-secondary">Export study CSV</button>
+          </div>
+          <div id="studyStatus" aria-live="polite"></div>
+        </div>
+      </details>
 
       <!-- Data collection panel -->
       <details>
